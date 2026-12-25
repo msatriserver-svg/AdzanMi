@@ -137,6 +137,8 @@
     <string name="settings_builtin_audio">Built-in audio: %1$s</string>
     <string name="settings_choose_audio">Select audio</string>
     <string name="settings_remove_custom_audio">Remove custom audio</string>
+    <string name="settings_test_adhan">Test %1$s adhan</string>
+    <string name="settings_test_adhan_stop">Stop test</string>
     <string name="settings_adjustments_section">PRAYER MINUTE ADJUSTMENTS</string>
     <string name="settings_adjustments_title">Manual minute calibration (Ihtiyath)</string>
     <string name="settings_adjustments_description">Adjust minutes if local mosque timetable differs.</string>

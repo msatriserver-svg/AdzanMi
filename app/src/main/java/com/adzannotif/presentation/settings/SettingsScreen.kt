@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,6 +43,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -265,6 +267,34 @@ private fun AdhanVoiceDropdown(
                 )
             }
         }
+    }
+}
+
+/** Plays the sound this prayer will use, and turns into a stop button while it plays. */
+@Composable
+private fun AdhanTestButton(prayerName: String, isPlaying: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = if (isPlaying) colors.errorContainer else colors.primaryContainer,
+            contentColor = if (isPlaying) colors.onErrorContainer else colors.onPrimaryContainer,
+        ),
+    ) {
+        Icon(
+            imageVector = if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+            contentDescription = null,
+            modifier = Modifier.size(ButtonDefaults.IconSize),
+        )
+        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+        Text(
+            if (isPlaying) {
+                stringResource(R.string.settings_test_adhan_stop)
+            } else {
+                stringResource(R.string.settings_test_adhan, prayerName)
+            },
+        )
     }
 }
 
@@ -821,6 +851,12 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
+                                    val test = AdhanPreview.ForPrayer(alarm.prayer)
+                                    AdhanTestButton(
+                                        prayerName = alarm.label,
+                                        isPlaying = state.playingPreview == test,
+                                        onClick = { viewModel.onAction(SettingsUiAction.ToggleAdhanPreview(test)) },
+                                    )
                                 } else if (alarm.config.soundType == AdhanSoundType.SILENT) {
                                     Text(
                                         text = stringResource(R.string.settings_sound_silent_desc),
@@ -1063,7 +1099,8 @@ fun SettingsScreen(
                         )
 
                         voices.forEach { item ->
-                            val isPlaying = state.currentlyPlayingVoice == item.voice
+                            val preview = AdhanPreview.Voice(item.voice)
+                            val isPlaying = state.playingPreview == preview
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1079,7 +1116,7 @@ fun SettingsScreen(
                                     )
                                 }
                                 IconButton(
-                                    onClick = { viewModel.onAction(SettingsUiAction.ToggleAdhanPreview(item.voice)) },
+                                    onClick = { viewModel.onAction(SettingsUiAction.ToggleAdhanPreview(preview)) },
                                     colors = IconButtonDefaults.iconButtonColors(
                                         containerColor = if (isPlaying) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
                                     )

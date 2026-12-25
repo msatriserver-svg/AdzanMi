@@ -136,6 +136,8 @@
     <string name="settings_builtin_audio">Audio bawaan: %1$s</string>
     <string name="settings_choose_audio">Pilih audio</string>
     <string name="settings_remove_custom_audio">Hapus audio kustom</string>
+    <string name="settings_test_adhan">Tes adzan %1$s</string>
+    <string name="settings_test_adhan_stop">Hentikan tes</string>
     <string name="settings_adjustments_section">KOREKSI WAKTU SHOLAT (MENIT)</string>
     <string name="settings_adjustments_title">Kalibrasi menit manual (Ihtiyath)</string>
     <string name="settings_adjustments_description">Sesuaikan menit jika jadwal masjid setempat memiliki selisih waktu.</string>

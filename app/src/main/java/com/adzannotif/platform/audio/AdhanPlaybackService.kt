@@ -157,6 +157,9 @@ class AdhanPlaybackService : Service() {
 
         private var activeStopButton: StopButtonListener? = null
 
+        /** True while a real adhan plays, not for previews in Settings. */
+        val isPlaying: Boolean get() = activeStopButton != null
+
         /** Lets the alarm screen pass on its keys. Returns true when the stop button took [event]. */
         fun handleStopKey(event: KeyEvent): Boolean = activeStopButton?.onKeyEvent(event) == true
 

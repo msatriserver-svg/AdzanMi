@@ -20,6 +20,7 @@ import com.adzannotif.domain.repository.LocationRepository
 import com.adzannotif.domain.repository.SettingsRepository
 import com.adzannotif.platform.alarm.AlarmScheduler
 import com.adzannotif.platform.alarm.CelestialAlarmScheduler
+import com.adzannotif.platform.audio.AdhanPlaybackService
 import com.adzannotif.platform.audio.AudioGateway
 import com.adzannotif.platform.audio.StopButtonListener
 import com.adzannotif.platform.network.NetworkMonitor
@@ -56,7 +57,7 @@ data class SettingsUiState(
     val isSearching: Boolean = false,
     val isRefreshingGps: Boolean = false,
     val isOnline: Boolean = false,
-    val currentlyPlayingVoice: AdhanVoice? = null,
+    val playingPreview: AdhanPreview? = null,
     val isLoading: Boolean = false,
     val dataState: SettingsDataState = SettingsDataState.LOADING,
     val errorMessage: String? = null,
@@ -73,7 +74,7 @@ sealed interface SettingsUiAction {
     data class SetVibrate(val prayer: Prayer, val vibrate: Boolean) : SettingsUiAction
     data class SetAdhanVoice(val prayer: Prayer, val voice: AdhanVoice) : SettingsUiAction
     data class SetCustomSound(val prayer: Prayer, val uriString: String?) : SettingsUiAction
-    data class ToggleAdhanPreview(val voice: AdhanVoice) : SettingsUiAction
+    data class ToggleAdhanPreview(val preview: AdhanPreview) : SettingsUiAction
     data class SetPreReminder(val prayer: Prayer, val minutesBefore: Int) : SettingsUiAction
     data class SetDndSilenceMinutes(val minutes: Int) : SettingsUiAction
     data class SetStopButton(val button: StopAdhanButton) : SettingsUiAction
@@ -112,8 +113,14 @@ class SettingsViewModel @Inject constructor(
     private val _searchResults = MutableStateFlow<List<LocationInfo>>(emptyList())
     private val _isSearching = MutableStateFlow(false)
     private val _isRefreshingGps = MutableStateFlow(false)
-    private val _currentlyPlayingVoice = MutableStateFlow<AdhanVoice?>(null)
     private val _errorMessage = MutableStateFlow<String?>(null)
+    private val previews = AdhanPreviewPlayer(
+        scope = viewModelScope,
+        alarmSettings = settingsRepository.alarmSettings,
+        audio = audioGateway,
+        armStopButton = { onPressed -> stopButton.start(viewModelScope, onPressed) },
+        disarmStopButton = stopButton::stop,
+    )
 
     val uiState: StateFlow<SettingsUiState> = combine(
         combine(settingsRepository.userSettings, settingsRepository.alarmSettings, ::Pair),
@@ -127,8 +134,8 @@ class SettingsViewModel @Inject constructor(
             LocationStateTuple(cities, favorites, query, results, isPickerOpen)
         },
         combine(
-            combine(_isSearching, _isRefreshingGps, networkMonitor.isOnline, _currentlyPlayingVoice) { isSearching, isRefreshing, isOnline, voice ->
-                ExtraStateTuple(isSearching, isRefreshing, isOnline, voice)
+            combine(_isSearching, _isRefreshingGps, networkMonitor.isOnline, previews.playing) { isSearching, isRefreshing, isOnline, preview ->
+                ExtraStateTuple(isSearching, isRefreshing, isOnline, preview)
             },
             _errorMessage,
         ) { extra, errorMessage -> extra.copy(errorMessage = errorMessage) }
@@ -145,7 +152,7 @@ class SettingsViewModel @Inject constructor(
             isSearching = extraTuple.isSearching,
             isRefreshingGps = extraTuple.isRefreshing,
             isOnline = extraTuple.isOnline,
-            currentlyPlayingVoice = extraTuple.voice,
+            playingPreview = extraTuple.preview,
             isLoading = false,
             dataState = SettingsDataState.READY,
             errorMessage = extraTuple.errorMessage,
@@ -269,11 +276,7 @@ class SettingsViewModel @Inject constructor(
                     }
                 }
             }
-            is SettingsUiAction.ToggleAdhanPreview -> {
-                val wasPlaying = _currentlyPlayingVoice.value == action.voice
-                stopPreview()
-                if (!wasPlaying) startPreview(action.voice)
-            }
+            is SettingsUiAction.ToggleAdhanPreview -> previews.toggle(action.preview)
             is SettingsUiAction.SetPreReminder -> {
                 launchSettingsAction {
                     val currentConfig = uiState.value.alarmSettings.getConfigForPrayer(action.prayer)
@@ -411,25 +414,8 @@ class SettingsViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        stopPreview()
-    }
-
-    /** The stop button works on previews too, so the chosen button can be tried out here. */
-    private fun startPreview(voice: AdhanVoice) {
-        _currentlyPlayingVoice.value = voice
-        stopButton.start(viewModelScope) { stopPreview() }
-        audioGateway.playAdhan(voice = voice, onCompletion = { onPreviewEnded() })
-    }
-
-    private fun stopPreview() {
-        if (_currentlyPlayingVoice.value == null) return
-        audioGateway.stop()
-        onPreviewEnded()
-    }
-
-    private fun onPreviewEnded() {
-        _currentlyPlayingVoice.value = null
-        stopButton.stop()
+        // A real adhan that started during a preview has replaced it, and must play on.
+        previews.stop(keepAudio = AdhanPlaybackService.isPlaying)
     }
 
     private fun refreshAlarms() {
@@ -455,7 +441,7 @@ class SettingsViewModel @Inject constructor(
         val isSearching: Boolean,
         val isRefreshing: Boolean,
         val isOnline: Boolean,
-        val voice: AdhanVoice?,
+        val preview: AdhanPreview?,
         val errorMessage: String? = null,
     )
 }
