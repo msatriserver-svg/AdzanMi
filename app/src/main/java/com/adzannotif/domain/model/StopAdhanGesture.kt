@@ -24,14 +24,16 @@ enum class StopAdhanButton(val presses: List<StopAdhanPress>) {
     NONE(emptyList()),
 }
 
+/** What stops a playing adhan: the [button] and, with [flip], also turning the phone face down. */
 @Serializable
 data class StopAdhanGesture(
     val button: StopAdhanButton = StopAdhanButton.VOLUME_DOWN,
     val press: StopAdhanPress = StopAdhanPress.SINGLE,
+    val flip: Boolean = false,
 ) {
     /** Changes the button, keeping the press unless the new button does not offer it. */
     fun withButton(button: StopAdhanButton): StopAdhanGesture {
         val keepPress = button == StopAdhanButton.NONE || press in button.presses
-        return StopAdhanGesture(button, if (keepPress) press else button.presses.first())
+        return copy(button = button, press = if (keepPress) press else button.presses.first())
     }
 }

@@ -173,7 +173,9 @@
     <string name="settings_stop_hint_volume">Also works while the screen is off or the phone is locked.</string>
     <string name="settings_stop_hint_power">The power button is read from the screen turning on or off. With a single press, the screen stays on during the adhan. On many phones, pressing twice also opens the camera.</string>
     <string name="settings_stop_hint_none">You can still stop the adhan from the adhan screen or the notification.</string>
-    <string name="settings_stop_hint_try">To try it, play one of the voices above, then press the button.</string>
+    <string name="settings_stop_flip_label">Turn the phone over to stop the adhan</string>
+    <string name="settings_stop_flip_description">The adhan also stops when you turn the phone over so its screen faces down. If it was already face down when the adhan started, turn it face up first, then over again.</string>
+    <string name="settings_stop_hint_try">To try it, play one of the voices above, then stop it the way you chose.</string>
     <string name="settings_celestial_section">ASTRONOMY NOTIFICATIONS</string>
     <string name="settings_celestial_title">Celestial Event Reminders</string>
     <string name="settings_celestial_description">Only events calculated by real algorithms will be scheduled.</string>

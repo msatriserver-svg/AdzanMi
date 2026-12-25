@@ -61,7 +61,7 @@ class AdhanPlaybackService : Service() {
         )
         currentPrayer = prayer
         activeStopButton = stopButton
-        stopButton.start(scope) { stopByButton() }
+        stopButton.start(scope) { stopByGesture() }
         audioGateway.playAdhan(
             voice = voice,
             customUriString = customUriString,
@@ -73,8 +73,8 @@ class AdhanPlaybackService : Service() {
         return START_REDELIVER_INTENT
     }
 
-    private fun stopByButton() {
-        Log.d(TAG, "Stop button pressed; stopping adhan")
+    private fun stopByGesture() {
+        Log.d(TAG, "Stop button pressed or phone turned over; stopping adhan")
         stopButton.stop()
         audioGateway.stop()
         currentPrayer?.let {
@@ -152,7 +152,7 @@ class AdhanPlaybackService : Service() {
         private const val STOP_REQUEST_CODE = 9002
         private const val TAG = "AdhanPlaybackService"
 
-        /** Sent (package-local) when playback is stopped by the stop button. */
+        /** Sent (package-local) when playback is stopped by the stop button or a flip. */
         const val ACTION_ADHAN_STOPPED = "com.satriaweb.adzanmi.action.ADHAN_STOPPED"
 
         private var activeStopButton: StopButtonListener? = null

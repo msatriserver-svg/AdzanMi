@@ -24,8 +24,18 @@ class StopAdhanGestureTest {
     }
 
     @Test
+    fun aButtonChosenBeforeFlippingExistedIsKept() {
+        val saved = """{"stopGesture":{"button":"POWER","press":"DOUBLE"}}"""
+
+        assertEquals(
+            StopAdhanGesture(StopAdhanButton.POWER, StopAdhanPress.DOUBLE, flip = false),
+            json.decodeFromString<AllAlarmSettings>(saved).stopGesture,
+        )
+    }
+
+    @Test
     fun choiceSurvivesSaving() {
-        val chosen = StopAdhanGesture(StopAdhanButton.VOLUME_ANY, StopAdhanPress.HOLD)
+        val chosen = StopAdhanGesture(StopAdhanButton.VOLUME_ANY, StopAdhanPress.HOLD, flip = true)
 
         val saved = json.encodeToString(AllAlarmSettings(stopGesture = chosen))
 
@@ -50,6 +60,14 @@ class StopAdhanGestureTest {
         assertEquals(
             StopAdhanPress.DOUBLE,
             chosen.withButton(StopAdhanButton.NONE).withButton(StopAdhanButton.VOLUME_UP).press,
+        )
+    }
+
+    @Test
+    fun switchingButtonsKeepsTheFlip() {
+        assertEquals(
+            StopAdhanGesture(StopAdhanButton.NONE, StopAdhanPress.SINGLE, flip = true),
+            StopAdhanGesture(flip = true).withButton(StopAdhanButton.NONE),
         )
     }
 }

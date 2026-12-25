@@ -1135,7 +1135,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Phone button that stops the adhan
+            // Phone button or movement that stops the adhan
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -1187,7 +1187,38 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (stopGesture.button != StopAdhanButton.NONE) {
+                        if (state.canStopByFlip) {
+                            val flipLabel = stringResource(R.string.settings_stop_flip_label)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = flipLabel,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.settings_stop_flip_description),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = stopGesture.flip,
+                                    onCheckedChange = { viewModel.onAction(SettingsUiAction.SetStopByFlip(it)) },
+                                    modifier = Modifier.semantics { contentDescription = flipLabel },
+                                )
+                            }
+                        }
+                        if (stopGesture.button != StopAdhanButton.NONE || stopGesture.flip) {
                             Text(
                                 text = stringResource(R.string.settings_stop_hint_try),
                                 style = MaterialTheme.typography.bodySmall,

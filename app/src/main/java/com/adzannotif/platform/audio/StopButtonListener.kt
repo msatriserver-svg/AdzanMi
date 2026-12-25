@@ -4,6 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.VolumeProvider
@@ -32,14 +36,17 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Listens for the phone button that stops the adhan, as chosen in settings, and follows
- * changes to that choice while it runs. Use it on the main thread only.
+ * Listens for what stops the adhan, as chosen in settings: a phone button and, if turned on,
+ * turning the phone over. Follows changes to that choice while it runs. Use it on the main
+ * thread only.
  */
 class StopButtonListener @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settingsRepository: SettingsRepository,
 ) {
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    private val accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
     private var settingsJob: Job? = null
     private var button = StopAdhanButton.NONE
@@ -48,9 +55,13 @@ class StopButtonListener @Inject constructor(
     private var receiver: BroadcastReceiver? = null
     private var screenLock: PowerManager.WakeLock? = null
     private var alarmVolumeToRestore: Int? = null
+    private var flipListener: SensorEventListener? = null
 
-    /** Calls [onPressed] when the chosen button is pressed the chosen way, until [stop]. */
-    fun start(scope: CoroutineScope, onPressed: () -> Unit) {
+    /** Whether this phone can tell that it is turned over. */
+    val canDetectFlip: Boolean get() = accelerometer != null
+
+    /** Calls [onStop] when the adhan is stopped one of the chosen ways, until [stop]. */
+    fun start(scope: CoroutineScope, onStop: () -> Unit) {
         if (settingsJob != null) return
         settingsJob = scope.launch {
             settingsRepository.alarmSettings
@@ -59,7 +70,7 @@ class StopButtonListener @Inject constructor(
                 .distinctUntilChanged()
                 .collect { gesture ->
                     release()
-                    listen(gesture, scope, onPressed)
+                    listen(gesture, scope, onStop)
                 }
         }
     }
@@ -86,13 +97,13 @@ class StopButtonListener @Inject constructor(
         return true
     }
 
-    private fun listen(gesture: StopAdhanGesture, scope: CoroutineScope, onPressed: () -> Unit) {
+    private fun listen(gesture: StopAdhanGesture, scope: CoroutineScope, onStop: () -> Unit) {
         button = gesture.button
         detector = StopPressDetector(
             press = gesture.press,
             maxGapMs = if (button == StopAdhanButton.POWER) MAX_SCREEN_GAP_MS else MAX_KEY_GAP_MS,
             scope = scope,
-            onDetected = onPressed,
+            onDetected = onStop,
         )
         runCatching {
             when (button) {
@@ -105,6 +116,7 @@ class StopButtonListener @Inject constructor(
                 }
             }
         }.onFailure { Log.w(TAG, "Could not listen for $button", it) }
+        if (gesture.flip) watchFlip(onStop)
     }
 
     private fun release() {
@@ -119,6 +131,8 @@ class StopButtonListener @Inject constructor(
         screenLock = null
         alarmVolumeToRestore?.let { setAlarmVolume(it) }
         alarmVolumeToRestore = null
+        flipListener?.let { sensorManager?.unregisterListener(it) }
+        flipListener = null
     }
 
     /**
@@ -202,6 +216,21 @@ class StopButtonListener @Inject constructor(
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         screenLock = powerManager.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "AdzanMi:StopButton")
             .apply { acquire(MAX_SCREEN_ON_MS) }
+    }
+
+    /** Works while the screen is off too, because playback keeps the processor awake. */
+    private fun watchFlip(onFlipped: () -> Unit) {
+        val flips = FlipDetector(onFlipped)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) =
+                flips.onReading(z = event.values[2], now = SystemClock.elapsedRealtime())
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        flipListener = listener
+        if (sensorManager?.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI) != true) {
+            Log.w(TAG, "Could not listen for the phone being turned over")
+        }
     }
 
     private fun openSession(configure: MediaSession.() -> Unit) {

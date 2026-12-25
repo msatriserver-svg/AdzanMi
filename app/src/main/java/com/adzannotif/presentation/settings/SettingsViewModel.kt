@@ -49,6 +49,7 @@ data class SettingsUiState(
     val userSettings: UserSettings = UserSettings(),
     val alarmSettings: AllAlarmSettings = AllAlarmSettings(),
     val stopPressOptions: List<StopAdhanPress> = emptyList(),
+    val canStopByFlip: Boolean = false,
     val allOfflineCities: List<LocationInfo> = emptyList(),
     val favoriteLocations: List<LocationInfo> = emptyList(),
     val searchQuery: String = "",
@@ -79,6 +80,7 @@ sealed interface SettingsUiAction {
     data class SetDndSilenceMinutes(val minutes: Int) : SettingsUiAction
     data class SetStopButton(val button: StopAdhanButton) : SettingsUiAction
     data class SetStopPress(val press: StopAdhanPress) : SettingsUiAction
+    data class SetStopByFlip(val enabled: Boolean) : SettingsUiAction
     data class SetCelestialAlert(val type: CelestialAlertType, val enabled: Boolean) : SettingsUiAction
     data class SetCelestialAlertOffset(val minutesBefore: Int) : SettingsUiAction
     data class SearchLocation(val query: String) : SettingsUiAction
@@ -144,6 +146,7 @@ class SettingsViewModel @Inject constructor(
             userSettings = userSettings,
             alarmSettings = alarmSettings,
             stopPressOptions = stopButton.supportedPresses(alarmSettings.stopGesture.button),
+            canStopByFlip = stopButton.canDetectFlip,
             allOfflineCities = locTuple.cities,
             favoriteLocations = locTuple.favorites,
             searchQuery = locTuple.query,
@@ -302,6 +305,13 @@ class SettingsViewModel @Inject constructor(
                 launchSettingsAction {
                     settingsRepository.updateAlarmSettings {
                         it.copy(stopGesture = it.stopGesture.copy(press = action.press))
+                    }
+                }
+            }
+            is SettingsUiAction.SetStopByFlip -> {
+                launchSettingsAction {
+                    settingsRepository.updateAlarmSettings {
+                        it.copy(stopGesture = it.stopGesture.copy(flip = action.enabled))
                     }
                 }
             }

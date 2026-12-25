@@ -172,7 +172,9 @@
     <string name="settings_stop_hint_volume">Berlaku juga saat layar mati atau HP terkunci.</string>
     <string name="settings_stop_hint_power">Tombol power dibaca dari layar yang menyala atau mati. Dengan 1 kali tekan, layar tetap menyala selama adzan. Di banyak HP, 2 kali tekan juga membuka kamera.</string>
     <string name="settings_stop_hint_none">Adzan tetap bisa dihentikan dari layar adzan atau notifikasi.</string>
-    <string name="settings_stop_hint_try">Untuk mencoba, putar salah satu suara di atas, lalu tekan tombolnya.</string>
+    <string name="settings_stop_flip_label">Balik HP untuk menghentikan adzan</string>
+    <string name="settings_stop_flip_description">Adzan juga berhenti kalau HP dibalik sampai layarnya menghadap ke bawah. Kalau HP sudah tengkurap sejak adzan mulai, hadapkan layarnya ke atas dulu, lalu balik lagi.</string>
+    <string name="settings_stop_hint_try">Untuk mencoba, putar salah satu suara di atas, lalu hentikan dengan cara yang dipilih.</string>
     <string name="settings_celestial_section">NOTIFIKASI ASTRONOMI</string>
     <string name="settings_celestial_title">Pengingat event langit</string>
     <string name="settings_celestial_description">Hanya event yang dihitung engine nyata yang akan dijadwalkan.</string>
