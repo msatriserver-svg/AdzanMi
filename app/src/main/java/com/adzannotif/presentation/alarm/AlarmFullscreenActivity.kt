@@ -1,7 +1,6 @@
 package com.adzannotif.presentation.alarm
 
 import android.app.KeyguardManager
-import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -55,7 +54,6 @@ import androidx.compose.ui.unit.sp
 import com.adzannotif.domain.model.ThemeMode
 import com.adzannotif.platform.audio.AudioGateway
 import com.adzannotif.platform.audio.AdhanPlaybackService
-import com.adzannotif.platform.notification.NotificationHelper
 import com.adzannotif.presentation.theme.AdzanNotifTheme
 import com.adzannotif.presentation.common.rememberMotionAnimationsEnabled
 import com.adzannotif.R
@@ -145,22 +143,12 @@ class AlarmFullscreenActivity : ComponentActivity() {
         }
     }
 
-    /** One volume-down press on the alarm screen stops the adhan. */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return super.onKeyDown(keyCode, event)
-        if (!isFinishing) {
-            AdhanPlaybackService.stop(this)
-            audioGateway.stop()
-            intent.getStringExtra(EXTRA_PRAYER_NAME)
-                ?.let { name -> runCatching { Prayer.valueOf(name) }.getOrNull() }
-                ?.let {
-                    getSystemService(NotificationManager::class.java)
-                        ?.cancel(NotificationHelper.NOTIFICATION_ID_ADHAN + it.ordinal)
-                }
-            finish()
-        }
-        return true
-    }
+    // Not every phone passes volume keys on to the service while this screen is open.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        AdhanPlaybackService.handleStopKey(event) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        AdhanPlaybackService.handleStopKey(event) || super.onKeyUp(keyCode, event)
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(adhanStoppedReceiver) }

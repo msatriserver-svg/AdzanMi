@@ -6,15 +6,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
-import android.media.VolumeProvider
-import android.media.session.MediaSession
-import android.media.session.PlaybackState
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.util.Log
+import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import com.adzannotif.R
 import com.adzannotif.core.prayer.Prayer
@@ -23,6 +18,10 @@ import com.adzannotif.platform.notification.NotificationHelper
 import com.adzannotif.platform.receiver.StopAdhanReceiver
 import com.adzannotif.presentation.localization.prayerLabel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import javax.inject.Inject
 
 /**
@@ -36,7 +35,10 @@ class AdhanPlaybackService : Service() {
     @Inject
     lateinit var audioGateway: AudioGateway
 
-    private var volumeKeySession: MediaSession? = null
+    @Inject
+    lateinit var stopButton: StopButtonListener
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var currentPrayer: Prayer? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -58,7 +60,8 @@ class AdhanPlaybackService : Service() {
             buildPlaybackNotification(prayer, prayerTitle, locationName),
         )
         currentPrayer = prayer
-        startVolumeKeySession()
+        activeStopButton = stopButton
+        stopButton.start(scope) { stopByButton() }
         audioGateway.playAdhan(
             voice = voice,
             customUriString = customUriString,
@@ -70,56 +73,9 @@ class AdhanPlaybackService : Service() {
         return START_REDELIVER_INTENT
     }
 
-    /**
-     * While the adhan plays, an active media session with its own [VolumeProvider]
-     * receives the volume keys, also when the screen is off or locked or another app
-     * is open. One volume-down press stops the adhan; volume up raises the alarm volume.
-     */
-    private fun startVolumeKeySession() {
-        if (volumeKeySession != null) return
-        runCatching {
-            val session = MediaSession(this, TAG)
-            volumeKeySession = session
-            // The framework only delivers volume changes when a callback is set.
-            session.setCallback(object : MediaSession.Callback() {}, Handler(Looper.getMainLooper()))
-            session.setPlaybackToRemote(
-                object : VolumeProvider(VOLUME_CONTROL_RELATIVE, MAX_VOLUME, MAX_VOLUME / 2) {
-                    override fun onAdjustVolume(direction: Int) {
-                        // direction is 0 when the key is released.
-                        if (direction < 0) stopByVolumeDown() else if (direction > 0) raiseAlarmVolume()
-                    }
-                },
-            )
-            session.setPlaybackState(
-                PlaybackState.Builder()
-                    .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
-                    .build(),
-            )
-            session.isActive = true
-        }.onFailure {
-            Log.w(TAG, "Could not listen for volume keys", it)
-            releaseVolumeKeySession()
-        }
-    }
-
-    private fun releaseVolumeKeySession() {
-        volumeKeySession?.let { runCatching { it.release() } }
-        volumeKeySession = null
-    }
-
-    private fun raiseAlarmVolume() {
-        runCatching {
-            getSystemService(AudioManager::class.java)?.adjustStreamVolume(
-                AudioManager.STREAM_ALARM,
-                AudioManager.ADJUST_RAISE,
-                AudioManager.FLAG_SHOW_UI,
-            )
-        }.onFailure { Log.w(TAG, "Could not raise the alarm volume", it) }
-    }
-
-    private fun stopByVolumeDown() {
-        Log.d(TAG, "Volume down pressed; stopping adhan")
-        releaseVolumeKeySession()
+    private fun stopByButton() {
+        Log.d(TAG, "Stop button pressed; stopping adhan")
+        stopButton.stop()
         audioGateway.stop()
         currentPrayer?.let {
             getSystemService(NotificationManager::class.java)
@@ -176,7 +132,9 @@ class AdhanPlaybackService : Service() {
     }
 
     override fun onDestroy() {
-        releaseVolumeKeySession()
+        stopButton.stop()
+        if (activeStopButton === stopButton) activeStopButton = null
+        scope.cancel()
         audioGateway.stop()
         super.onDestroy()
     }
@@ -193,10 +151,14 @@ class AdhanPlaybackService : Service() {
         private const val SERVICE_NOTIFICATION_ID = 9001
         private const val STOP_REQUEST_CODE = 9002
         private const val TAG = "AdhanPlaybackService"
-        private const val MAX_VOLUME = 100
 
-        /** Sent (package-local) when playback is stopped by the volume-down key. */
+        /** Sent (package-local) when playback is stopped by the stop button. */
         const val ACTION_ADHAN_STOPPED = "com.satriaweb.adzanmi.action.ADHAN_STOPPED"
+
+        private var activeStopButton: StopButtonListener? = null
+
+        /** Lets the alarm screen pass on its keys. Returns true when the stop button took [event]. */
+        fun handleStopKey(event: KeyEvent): Boolean = activeStopButton?.onKeyEvent(event) == true
 
         fun start(
             context: Context,

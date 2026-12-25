@@ -15,8 +15,8 @@ android {
         applicationId = "com.satriaweb.adzanmi"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "2.2.1-mi3"
+        versionCode = 8
+        versionName = "2.2.1-mi4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

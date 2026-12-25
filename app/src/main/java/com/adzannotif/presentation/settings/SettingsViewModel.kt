@@ -12,6 +12,8 @@ import com.adzannotif.domain.model.AdhanVoice
 import com.adzannotif.domain.model.AllAlarmSettings
 import com.adzannotif.domain.model.CelestialAlertType
 import com.adzannotif.domain.model.LocationInfo
+import com.adzannotif.domain.model.StopAdhanButton
+import com.adzannotif.domain.model.StopAdhanPress
 import com.adzannotif.domain.model.ThemeMode
 import com.adzannotif.domain.model.UserSettings
 import com.adzannotif.domain.repository.LocationRepository
@@ -19,6 +21,7 @@ import com.adzannotif.domain.repository.SettingsRepository
 import com.adzannotif.platform.alarm.AlarmScheduler
 import com.adzannotif.platform.alarm.CelestialAlarmScheduler
 import com.adzannotif.platform.audio.AudioGateway
+import com.adzannotif.platform.audio.StopButtonListener
 import com.adzannotif.platform.network.NetworkMonitor
 import android.content.Context
 import com.adzannotif.widget.AstronomyWidgetUpdater
@@ -44,6 +47,7 @@ enum class SettingsDataState {
 data class SettingsUiState(
     val userSettings: UserSettings = UserSettings(),
     val alarmSettings: AllAlarmSettings = AllAlarmSettings(),
+    val stopPressOptions: List<StopAdhanPress> = emptyList(),
     val allOfflineCities: List<LocationInfo> = emptyList(),
     val favoriteLocations: List<LocationInfo> = emptyList(),
     val searchQuery: String = "",
@@ -72,6 +76,8 @@ sealed interface SettingsUiAction {
     data class ToggleAdhanPreview(val voice: AdhanVoice) : SettingsUiAction
     data class SetPreReminder(val prayer: Prayer, val minutesBefore: Int) : SettingsUiAction
     data class SetDndSilenceMinutes(val minutes: Int) : SettingsUiAction
+    data class SetStopButton(val button: StopAdhanButton) : SettingsUiAction
+    data class SetStopPress(val press: StopAdhanPress) : SettingsUiAction
     data class SetCelestialAlert(val type: CelestialAlertType, val enabled: Boolean) : SettingsUiAction
     data class SetCelestialAlertOffset(val minutesBefore: Int) : SettingsUiAction
     data class SearchLocation(val query: String) : SettingsUiAction
@@ -96,6 +102,7 @@ class SettingsViewModel @Inject constructor(
     private val alarmScheduler: AlarmScheduler,
     private val celestialAlarmScheduler: CelestialAlarmScheduler,
     private val audioGateway: AudioGateway,
+    private val stopButton: StopButtonListener,
     private val networkMonitor: NetworkMonitor,
 ) : ViewModel() {
 
@@ -129,6 +136,7 @@ class SettingsViewModel @Inject constructor(
         SettingsUiState(
             userSettings = userSettings,
             alarmSettings = alarmSettings,
+            stopPressOptions = stopButton.supportedPresses(alarmSettings.stopGesture.button),
             allOfflineCities = locTuple.cities,
             favoriteLocations = locTuple.favorites,
             searchQuery = locTuple.query,
@@ -262,18 +270,9 @@ class SettingsViewModel @Inject constructor(
                 }
             }
             is SettingsUiAction.ToggleAdhanPreview -> {
-                if (_currentlyPlayingVoice.value == action.voice) {
-                    audioGateway.stop()
-                    _currentlyPlayingVoice.value = null
-                } else {
-                    _currentlyPlayingVoice.value = action.voice
-                    audioGateway.playAdhan(
-                        voice = action.voice,
-                        onCompletion = {
-                            _currentlyPlayingVoice.value = null
-                        }
-                    )
-                }
+                val wasPlaying = _currentlyPlayingVoice.value == action.voice
+                stopPreview()
+                if (!wasPlaying) startPreview(action.voice)
             }
             is SettingsUiAction.SetPreReminder -> {
                 launchSettingsAction {
@@ -287,6 +286,20 @@ class SettingsViewModel @Inject constructor(
             is SettingsUiAction.SetDndSilenceMinutes -> {
                 launchSettingsAction {
                     settingsRepository.updateAlarmSettings { it.copy(dndAutoSilenceMinutes = action.minutes) }
+                }
+            }
+            is SettingsUiAction.SetStopButton -> {
+                launchSettingsAction {
+                    settingsRepository.updateAlarmSettings {
+                        it.copy(stopGesture = it.stopGesture.withButton(action.button))
+                    }
+                }
+            }
+            is SettingsUiAction.SetStopPress -> {
+                launchSettingsAction {
+                    settingsRepository.updateAlarmSettings {
+                        it.copy(stopGesture = it.stopGesture.copy(press = action.press))
+                    }
                 }
             }
             is SettingsUiAction.SetCelestialAlert -> {
@@ -398,7 +411,25 @@ class SettingsViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        stopPreview()
+    }
+
+    /** The stop button works on previews too, so the chosen button can be tried out here. */
+    private fun startPreview(voice: AdhanVoice) {
+        _currentlyPlayingVoice.value = voice
+        stopButton.start(viewModelScope) { stopPreview() }
+        audioGateway.playAdhan(voice = voice, onCompletion = { onPreviewEnded() })
+    }
+
+    private fun stopPreview() {
+        if (_currentlyPlayingVoice.value == null) return
         audioGateway.stop()
+        onPreviewEnded()
+    }
+
+    private fun onPreviewEnded() {
+        _currentlyPlayingVoice.value = null
+        stopButton.stop()
     }
 
     private fun refreshAlarms() {

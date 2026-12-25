@@ -92,6 +92,8 @@ import com.adzannotif.domain.model.AdhanVoice
 import com.adzannotif.domain.model.AlarmConfig
 import com.adzannotif.domain.model.CelestialAlertType
 import com.adzannotif.domain.model.LocationInfo
+import com.adzannotif.domain.model.StopAdhanButton
+import com.adzannotif.domain.model.StopAdhanPress
 import com.adzannotif.domain.model.ThemeMode
 import com.adzannotif.presentation.common.WindowWidthSizeClass
 import java.util.TimeZone
@@ -259,6 +261,79 @@ private fun AdhanVoiceDropdown(
                                 contentDescription = null,
                             )
                         }
+                    } else null,
+                )
+            }
+        }
+    }
+}
+
+private fun stopButtonLabelRes(button: StopAdhanButton): Int = when (button) {
+    StopAdhanButton.VOLUME_DOWN -> R.string.settings_stop_button_volume_down
+    StopAdhanButton.VOLUME_UP -> R.string.settings_stop_button_volume_up
+    StopAdhanButton.VOLUME_ANY -> R.string.settings_stop_button_volume_any
+    StopAdhanButton.POWER -> R.string.settings_stop_button_power
+    StopAdhanButton.NONE -> R.string.settings_stop_button_none
+}
+
+private fun stopPressLabelRes(press: StopAdhanPress): Int = when (press) {
+    StopAdhanPress.SINGLE -> R.string.settings_stop_press_single
+    StopAdhanPress.DOUBLE -> R.string.settings_stop_press_double
+    StopAdhanPress.TRIPLE -> R.string.settings_stop_press_triple
+    StopAdhanPress.HOLD -> R.string.settings_stop_press_hold
+}
+
+private fun stopButtonHintRes(button: StopAdhanButton): Int = when (button) {
+    StopAdhanButton.VOLUME_DOWN,
+    StopAdhanButton.VOLUME_UP,
+    StopAdhanButton.VOLUME_ANY -> R.string.settings_stop_hint_volume
+    StopAdhanButton.POWER -> R.string.settings_stop_hint_power
+    StopAdhanButton.NONE -> R.string.settings_stop_hint_none
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> SettingsDropdown(
+    label: String,
+    selected: T,
+    options: List<T>,
+    labelRes: (T) -> Int,
+    onSelected: (T) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedTextField(
+            value = stringResource(labelRes(selected)),
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(label) },
+            trailingIcon = {
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+            },
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth(),
+            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(labelRes(option))) },
+                    onClick = {
+                        onSelected(option)
+                        expanded = false
+                    },
+                    leadingIcon = if (option == selected) {
+                        { Icon(imageVector = Icons.Default.Check, contentDescription = null) }
                     } else null,
                 )
             }
@@ -1018,6 +1093,69 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Phone button that stops the adhan
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    val stopGesture = state.alarmSettings.stopGesture
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_stop_button_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_stop_button_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        SettingsDropdown(
+                            label = stringResource(R.string.settings_stop_button_label),
+                            selected = stopGesture.button,
+                            options = StopAdhanButton.entries,
+                            labelRes = ::stopButtonLabelRes,
+                            onSelected = { viewModel.onAction(SettingsUiAction.SetStopButton(it)) },
+                        )
+                        if (stopGesture.button != StopAdhanButton.NONE) {
+                            SettingsDropdown(
+                                label = stringResource(R.string.settings_stop_press_label),
+                                selected = stopGesture.press,
+                                options = state.stopPressOptions,
+                                labelRes = ::stopPressLabelRes,
+                                onSelected = { viewModel.onAction(SettingsUiAction.SetStopPress(it)) },
+                            )
+                        }
+                        Text(
+                            text = stringResource(stopButtonHintRes(stopGesture.button)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (stopGesture.button != StopAdhanButton.NONE) {
+                            Text(
+                                text = stringResource(R.string.settings_stop_hint_try),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

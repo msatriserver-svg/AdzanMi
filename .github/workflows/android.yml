@@ -12,6 +12,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: gradle/actions/wrapper-validation@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit test
+        run: ./gradlew :core-prayer:jvmTest :core-astronomy:jvmTest :app:testReleaseUnitTest
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -23,8 +37,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Unit test + build release (unsigned)
-        run: ./gradlew :core-prayer:jvmTest :core-astronomy:jvmTest :app:assembleRelease
+      - name: Build release (unsigned)
+        run: ./gradlew :app:assembleRelease
       - name: Collect outputs
         run: |
           mkdir out

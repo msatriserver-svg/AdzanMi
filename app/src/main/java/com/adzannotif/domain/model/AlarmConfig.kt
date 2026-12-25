@@ -95,6 +95,7 @@ data class AllAlarmSettings(
     val maghrib: AlarmConfig = AlarmConfig(Prayer.MAGHRIB),
     val isha: AlarmConfig = AlarmConfig(Prayer.ISHA),
     val dndAutoSilenceMinutes: Int = 15,
+    val stopGesture: StopAdhanGesture = StopAdhanGesture(),
     val celestialAlerts: CelestialAlertSettings = CelestialAlertSettings(),
 ) {
     fun getConfigForPrayer(prayer: Prayer): AlarmConfig = when (prayer) {
