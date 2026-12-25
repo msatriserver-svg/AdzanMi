@@ -4,16 +4,18 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
+import android.media.AudioManager
+import android.media.VolumeProvider
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
-import android.os.SystemClock
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import com.adzannotif.R
 import com.adzannotif.core.prayer.Prayer
 import com.adzannotif.domain.model.AdhanVoice
@@ -34,9 +36,7 @@ class AdhanPlaybackService : Service() {
     @Inject
     lateinit var audioGateway: AudioGateway
 
-    private var powerButtonReceiver: BroadcastReceiver? = null
-    private var playbackStartedAt = 0L
-    private var lastScreenToggleAt = 0L
+    private var volumeKeySession: MediaSession? = null
     private var currentPrayer: Prayer? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -58,9 +58,7 @@ class AdhanPlaybackService : Service() {
             buildPlaybackNotification(prayer, prayerTitle, locationName),
         )
         currentPrayer = prayer
-        playbackStartedAt = SystemClock.elapsedRealtime()
-        lastScreenToggleAt = 0L
-        registerPowerButtonReceiver()
+        startVolumeKeySession()
         audioGateway.playAdhan(
             voice = voice,
             customUriString = customUriString,
@@ -73,45 +71,55 @@ class AdhanPlaybackService : Service() {
     }
 
     /**
-     * Pressing the power button toggles the screen (SCREEN_ON / SCREEN_OFF). Two
-     * toggles within [DOUBLE_PRESS_WINDOW_MS] are treated as a double press and stop
-     * the adhan. Toggles right after playback starts are ignored, because the
-     * full-screen alarm itself turns the screen on.
+     * While the adhan plays, an active media session with its own [VolumeProvider]
+     * receives the volume keys, also when the screen is off or locked or another app
+     * is open. One volume-down press stops the adhan; volume up raises the alarm volume.
      */
-    private fun registerPowerButtonReceiver() {
-        if (powerButtonReceiver != null) return
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                val now = SystemClock.elapsedRealtime()
-                if (now - playbackStartedAt < IGNORE_AFTER_START_MS) {
-                    lastScreenToggleAt = 0L
-                    return
-                }
-                if (lastScreenToggleAt != 0L && now - lastScreenToggleAt <= DOUBLE_PRESS_WINDOW_MS) {
-                    lastScreenToggleAt = 0L
-                    stopByPowerButton()
-                } else {
-                    lastScreenToggleAt = now
-                }
-            }
-        }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
-        }
+    private fun startVolumeKeySession() {
+        if (volumeKeySession != null) return
         runCatching {
-            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-            powerButtonReceiver = receiver
-        }.onFailure { Log.w(TAG, "Could not listen for power button presses", it) }
+            val session = MediaSession(this, TAG)
+            volumeKeySession = session
+            // The framework only delivers volume changes when a callback is set.
+            session.setCallback(object : MediaSession.Callback() {}, Handler(Looper.getMainLooper()))
+            session.setPlaybackToRemote(
+                object : VolumeProvider(VOLUME_CONTROL_RELATIVE, MAX_VOLUME, MAX_VOLUME / 2) {
+                    override fun onAdjustVolume(direction: Int) {
+                        // direction is 0 when the key is released.
+                        if (direction < 0) stopByVolumeDown() else if (direction > 0) raiseAlarmVolume()
+                    }
+                },
+            )
+            session.setPlaybackState(
+                PlaybackState.Builder()
+                    .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+                    .build(),
+            )
+            session.isActive = true
+        }.onFailure {
+            Log.w(TAG, "Could not listen for volume keys", it)
+            releaseVolumeKeySession()
+        }
     }
 
-    private fun unregisterPowerButtonReceiver() {
-        powerButtonReceiver?.let { runCatching { unregisterReceiver(it) } }
-        powerButtonReceiver = null
+    private fun releaseVolumeKeySession() {
+        volumeKeySession?.let { runCatching { it.release() } }
+        volumeKeySession = null
     }
 
-    private fun stopByPowerButton() {
-        Log.d(TAG, "Power button pressed twice; stopping adhan")
+    private fun raiseAlarmVolume() {
+        runCatching {
+            getSystemService(AudioManager::class.java)?.adjustStreamVolume(
+                AudioManager.STREAM_ALARM,
+                AudioManager.ADJUST_RAISE,
+                AudioManager.FLAG_SHOW_UI,
+            )
+        }.onFailure { Log.w(TAG, "Could not raise the alarm volume", it) }
+    }
+
+    private fun stopByVolumeDown() {
+        Log.d(TAG, "Volume down pressed; stopping adhan")
+        releaseVolumeKeySession()
         audioGateway.stop()
         currentPrayer?.let {
             getSystemService(NotificationManager::class.java)
@@ -168,7 +176,7 @@ class AdhanPlaybackService : Service() {
     }
 
     override fun onDestroy() {
-        unregisterPowerButtonReceiver()
+        releaseVolumeKeySession()
         audioGateway.stop()
         super.onDestroy()
     }
@@ -185,10 +193,9 @@ class AdhanPlaybackService : Service() {
         private const val SERVICE_NOTIFICATION_ID = 9001
         private const val STOP_REQUEST_CODE = 9002
         private const val TAG = "AdhanPlaybackService"
-        private const val DOUBLE_PRESS_WINDOW_MS = 2_000L
-        private const val IGNORE_AFTER_START_MS = 1_500L
+        private const val MAX_VOLUME = 100
 
-        /** Sent (package-local) when playback is stopped by the power button. */
+        /** Sent (package-local) when playback is stopped by the volume-down key. */
         const val ACTION_ADHAN_STOPPED = "com.satriaweb.adzanmi.action.ADHAN_STOPPED"
 
         fun start(

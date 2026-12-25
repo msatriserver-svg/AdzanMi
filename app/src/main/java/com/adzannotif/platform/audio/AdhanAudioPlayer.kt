@@ -45,6 +45,7 @@ class AdhanAudioPlayer @Inject constructor(
     private var wakeLock: PowerManager.WakeLock? = null
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var activeCompletion: (() -> Unit)? = null
 
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
@@ -60,7 +61,12 @@ class AdhanAudioPlayer @Inject constructor(
                     if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
                 }
             }
-            AudioManager.AUDIOFOCUS_LOSS -> stop()
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                stop()
+                // Let the playback service end too, so it does not keep the volume keys.
+                activeCompletion?.invoke()
+                activeCompletion = null
+            }
         }
     }
 
@@ -79,6 +85,7 @@ class AdhanAudioPlayer @Inject constructor(
     ) {
         playbackScope.launch {
             stop()
+            activeCompletion = onCompletion
 
             val audioUri = resolveAudioUri(voice, customUriString)
             if (audioUri == null) {
