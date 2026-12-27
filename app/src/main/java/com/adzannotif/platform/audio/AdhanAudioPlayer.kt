@@ -19,10 +19,15 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.adzannotif.R
 import com.adzannotif.domain.model.AdhanVoice
+import com.adzannotif.domain.repository.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,6 +42,8 @@ import javax.inject.Singleton
 @Singleton
 class AdhanAudioPlayer @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val settingsRepository: SettingsRepository,
+    private val alarmVolume: AlarmVolume,
 ) : AudioGateway {
     private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -46,6 +53,7 @@ class AdhanAudioPlayer @Inject constructor(
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var activeCompletion: (() -> Unit)? = null
+    private var volumeJob: Job? = null
 
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
@@ -84,22 +92,26 @@ class AdhanAudioPlayer @Inject constructor(
         onCompletion: (() -> Unit)?,
     ) {
         playbackScope.launch {
-            stop()
+            // The volume stays as it is when one sound replaces another.
+            stopPlayback()
             activeCompletion = onCompletion
 
             val audioUri = resolveAudioUri(voice, customUriString)
             if (audioUri == null) {
                 Log.e(TAG, "No playable audio source for voice=${voice.name}")
+                stop()
                 onCompletion?.invoke()
                 return@launch
             }
 
             if (!requestAudioFocus()) {
                 Log.w(TAG, "Audio focus was not granted for voice=${voice.name}")
+                stop()
                 onCompletion?.invoke()
                 return@launch
             }
             acquireWakeLock()
+            followVolumeSetting()
             try {
                 val audioAttributes = Media3AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -142,13 +154,26 @@ class AdhanAudioPlayer @Inject constructor(
     }
 
     private fun startFallback(audioUri: Uri, onCompletion: (() -> Unit)?) {
-        stop()
+        stopPlayback()
         if (!requestAudioFocus()) {
+            stop()
             onCompletion?.invoke()
             return
         }
         acquireWakeLock()
         fallbackPlayMediaPlayer(audioUri, onCompletion)
+    }
+
+    /** Plays at full volume while that is turned on in settings, until [stop]. */
+    private fun followVolumeSetting() {
+        if (volumeJob != null) return
+        volumeJob = playbackScope.launch {
+            settingsRepository.alarmSettings
+                .map { it.adhanAtMaxVolume }
+                .catch { emit(false) }
+                .distinctUntilChanged()
+                .collect { atMax -> if (atMax) alarmVolume.raiseToMax() else alarmVolume.restore() }
+        }
     }
 
     private fun resolveAudioUri(voice: AdhanVoice, customUriString: String?): Uri? {
@@ -278,6 +303,13 @@ class AdhanAudioPlayer @Inject constructor(
 
     /** Stops playback and the wake lock without substituting another source. */
     override fun stop() {
+        stopPlayback()
+        volumeJob?.cancel()
+        volumeJob = null
+        alarmVolume.restore()
+    }
+
+    private fun stopPlayback() {
         try {
             exoPlayer?.let { player ->
                 player.stop()

@@ -175,4 +175,7 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindAudioGateway(impl: AdhanAudioPlayer): AudioGateway
+
+    @Binds
+    abstract fun bindAlarmStream(impl: com.adzannotif.platform.audio.AndroidAlarmStream): com.adzannotif.platform.audio.AlarmStream
 }

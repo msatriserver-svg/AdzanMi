@@ -43,6 +43,7 @@ import javax.inject.Inject
 class StopButtonListener @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settingsRepository: SettingsRepository,
+    private val alarmVolume: AlarmVolume,
 ) {
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -54,7 +55,6 @@ class StopButtonListener @Inject constructor(
     private var session: MediaSession? = null
     private var receiver: BroadcastReceiver? = null
     private var screenLock: PowerManager.WakeLock? = null
-    private var alarmVolumeToRestore: Int? = null
     private var flipListener: SensorEventListener? = null
 
     /** Whether this phone can tell that it is turned over. */
@@ -129,8 +129,7 @@ class StopButtonListener @Inject constructor(
         receiver = null
         screenLock?.let { if (it.isHeld) it.release() }
         screenLock = null
-        alarmVolumeToRestore?.let { setAlarmVolume(it) }
-        alarmVolumeToRestore = null
+        alarmVolume.releaseLimit(this)
         flipListener?.let { sensorManager?.unregisterListener(it) }
         flipListener = null
     }
@@ -161,36 +160,28 @@ class StopButtonListener @Inject constructor(
      */
     @RequiresApi(Build.VERSION_CODES.P)
     private fun watchAlarmVolume() {
-        val initial = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
         // At the end of the range a press would change nothing and go unnoticed.
         val lowest = audioManager.getStreamMinVolume(AudioManager.STREAM_ALARM) +
             if (isStopKey(AudioManager.ADJUST_LOWER)) 1 else 0
         val highest = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM) -
             if (isStopKey(AudioManager.ADJUST_RAISE)) 1 else 0
-        // A muted alarm stays muted.
-        var level = if (initial == 0) initial else initial.coerceIn(lowest, highest)
-        if (level != initial) {
-            alarmVolumeToRestore = initial
-            setAlarmVolume(level)
-        }
+        alarmVolume.limit(this, lowest..highest)
 
         openSession {
             setPlaybackToLocal(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
         }
         register(VOLUME_CHANGED_ACTION) { intent ->
             if (intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, -1) != AudioManager.STREAM_ALARM) return@register
+            val level = alarmVolume.level
             val value = intent.getIntExtra(EXTRA_VOLUME_STREAM_VALUE, level)
             val step = value - intent.getIntExtra(EXTRA_PREV_VOLUME_STREAM_VALUE, level)
             when {
-                value == level -> Unit // Our own correction.
+                value == level -> Unit // Our own change.
                 isStopKey(step) -> {
-                    setAlarmVolume(level)
+                    alarmVolume.undoKeyPress()
                     onPress()
                 }
-                else -> {
-                    level = value
-                    alarmVolumeToRestore = null
-                }
+                else -> alarmVolume.onUserChange(value)
             }
         }
     }
@@ -288,11 +279,6 @@ class StopButtonListener @Inject constructor(
                 AudioManager.FLAG_SHOW_UI,
             )
         }.onFailure { Log.w(TAG, "Could not change the alarm volume", it) }
-    }
-
-    private fun setAlarmVolume(level: Int) {
-        runCatching { audioManager.setStreamVolume(AudioManager.STREAM_ALARM, level, 0) }
-            .onFailure { Log.w(TAG, "Could not set the alarm volume", it) }
     }
 
     private companion object {

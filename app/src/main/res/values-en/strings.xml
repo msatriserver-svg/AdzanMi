@@ -157,6 +157,8 @@
     <string name="settings_voice_system_default">System ringtone</string>
     <string name="settings_stop_preview">Stop preview</string>
     <string name="settings_play_preview">Play preview</string>
+    <string name="settings_max_volume_label">Always play the adhan at full volume</string>
+    <string name="settings_max_volume_description">The phone\'s alarm volume goes all the way up during the adhan, then back to what it was. If the alarm volume is zero, the adhan stays silent. To try it, play one of the voices above.</string>
     <string name="settings_stop_button_title">Button that stops the adhan</string>
     <string name="settings_stop_button_description">Choose the phone button that stops a playing adhan and how to press it.</string>
     <string name="settings_stop_button_label">Button</string>

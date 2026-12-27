@@ -156,6 +156,8 @@
     <string name="settings_voice_system_default">Nada dering sistem</string>
     <string name="settings_stop_preview">Hentikan pratinjau</string>
     <string name="settings_play_preview">Dengarkan pratinjau</string>
+    <string name="settings_max_volume_label">Adzan selalu volume maksimal</string>
+    <string name="settings_max_volume_description">Volume alarm HP dinaikkan sampai penuh selama adzan, lalu kembali seperti semula. Kalau volume alarm nol, adzan tetap diam. Untuk mencoba, putar salah satu suara di atas.</string>
     <string name="settings_stop_button_title">Tombol penghenti adzan</string>
     <string name="settings_stop_button_description">Pilih tombol HP dan cara menekannya untuk menghentikan adzan yang sedang berbunyi.</string>
     <string name="settings_stop_button_label">Tombol</string>

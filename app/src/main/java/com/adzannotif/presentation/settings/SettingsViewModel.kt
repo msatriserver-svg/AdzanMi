@@ -81,6 +81,7 @@ sealed interface SettingsUiAction {
     data class SetStopButton(val button: StopAdhanButton) : SettingsUiAction
     data class SetStopPress(val press: StopAdhanPress) : SettingsUiAction
     data class SetStopByFlip(val enabled: Boolean) : SettingsUiAction
+    data class SetAdhanAtMaxVolume(val enabled: Boolean) : SettingsUiAction
     data class SetCelestialAlert(val type: CelestialAlertType, val enabled: Boolean) : SettingsUiAction
     data class SetCelestialAlertOffset(val minutesBefore: Int) : SettingsUiAction
     data class SearchLocation(val query: String) : SettingsUiAction
@@ -306,6 +307,11 @@ class SettingsViewModel @Inject constructor(
                     settingsRepository.updateAlarmSettings {
                         it.copy(stopGesture = it.stopGesture.copy(press = action.press))
                     }
+                }
+            }
+            is SettingsUiAction.SetAdhanAtMaxVolume -> {
+                launchSettingsAction {
+                    settingsRepository.updateAlarmSettings { it.copy(adhanAtMaxVolume = action.enabled) }
                 }
             }
             is SettingsUiAction.SetStopByFlip -> {

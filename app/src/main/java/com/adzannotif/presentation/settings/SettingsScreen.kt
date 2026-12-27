@@ -1135,6 +1135,32 @@ fun SettingsScreen(
                 }
             }
 
+            // Volume of the adhan
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        SettingsSwitchRow(
+                            label = stringResource(R.string.settings_max_volume_label),
+                            description = stringResource(R.string.settings_max_volume_description),
+                            checked = state.alarmSettings.adhanAtMaxVolume,
+                            onCheckedChange = { viewModel.onAction(SettingsUiAction.SetAdhanAtMaxVolume(it)) },
+                        )
+                    }
+                }
+            }
+
             // Phone button or movement that stops the adhan
             item {
                 Card(
@@ -1188,35 +1214,13 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (state.canStopByFlip) {
-                            val flipLabel = stringResource(R.string.settings_stop_flip_label)
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = flipLabel,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.settings_stop_flip_description),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Switch(
-                                    checked = stopGesture.flip,
-                                    onCheckedChange = { viewModel.onAction(SettingsUiAction.SetStopByFlip(it)) },
-                                    modifier = Modifier.semantics { contentDescription = flipLabel },
-                                )
-                            }
+                            SettingsSwitchRow(
+                                label = stringResource(R.string.settings_stop_flip_label),
+                                description = stringResource(R.string.settings_stop_flip_description),
+                                checked = stopGesture.flip,
+                                onCheckedChange = { viewModel.onAction(SettingsUiAction.SetStopByFlip(it)) },
+                            )
                         }
                         if (stopGesture.button != StopAdhanButton.NONE || stopGesture.flip) {
                             Text(
@@ -1928,5 +1932,41 @@ private fun LocationPickerContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    label: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = label },
+        )
     }
 }

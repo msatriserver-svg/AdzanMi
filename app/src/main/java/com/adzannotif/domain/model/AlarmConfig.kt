@@ -96,6 +96,8 @@ data class AllAlarmSettings(
     val isha: AlarmConfig = AlarmConfig(Prayer.ISHA),
     val dndAutoSilenceMinutes: Int = 15,
     val stopGesture: StopAdhanGesture = StopAdhanGesture(),
+    /** Play the adhan at full alarm volume, whatever volume is set. */
+    val adhanAtMaxVolume: Boolean = false,
     val celestialAlerts: CelestialAlertSettings = CelestialAlertSettings(),
 ) {
     fun getConfigForPrayer(prayer: Prayer): AlarmConfig = when (prayer) {
