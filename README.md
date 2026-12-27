@@ -1,6 +1,6 @@
 # 🕌 AdzanMi — Jadwal Sholat & Adzan, 100% Offline
 
-Fork dari [AdzanPlus](https://github.com/Adrian463588/AdzanPlus) karya adrian463588 (lisensi MIT), paket `com.satriaweb.adzanmi`.
+Fork dari [AdzanPlus](https://github.com/Adrian463588/AdzanPlus) karya **Adrian Syah Abidin** (adrian463588, lisensi MIT), dimodifikasi oleh **Muhammad Satriawan Ibrahim**. Paket `com.satriaweb.adzanmi`. Keduanya tercantum di Pengaturan → Tentang Aplikasi.
 
 **Unduh APK:** https://satri.duckdns.org/unduh/AdzanMi.apk
 

@@ -396,4 +396,9 @@
     <string name="astro_timeline_timezone_unavailable">Zona waktu lokasi belum tersedia.</string>
     <string name="astro_timeline_description">Pita waktu matahari berdasarkan terbit, terbenam, blue hour, golden hour, dan senja lokasi.</string>
     <string name="schedule_data_unavailable">Jadwal belum tersedia untuk bulan ini. Periksa lokasi dan data waktu matahari.</string>
+    <string name="settings_about_section">TENTANG APLIKASI</string>
+    <string name="settings_about_version">Versi %1$s</string>
+    <string name="settings_about_modified_by">Dimodifikasi oleh (Modified by)</string>
+    <string name="settings_about_original_creator">Pembuat asli (Original creator)</string>
+    <string name="settings_about_license">AdzanMi adalah modifikasi dari AdzanPlus, dirilis dengan lisensi MIT.</string>
 </resources>
