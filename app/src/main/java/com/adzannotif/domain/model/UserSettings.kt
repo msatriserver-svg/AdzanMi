@@ -12,6 +12,14 @@ enum class ThemeMode {
     DARK
 }
 
+/** Text size of the prayer-times home screen widget. */
+enum class WidgetFontSize(val scale: Float) {
+    SMALL(0.85f),
+    MEDIUM(1.0f),
+    LARGE(1.2f),
+    EXTRA_LARGE(1.4f),
+}
+
 /**
  * Domain model representing calculation and general application settings.
  */
@@ -29,6 +37,8 @@ data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val useAutoLocation: Boolean = true,
     val selectedLocation: LocationInfo? = null,
+    val widgetFontSize: WidgetFontSize = WidgetFontSize.MEDIUM,
+    val widgetBoldText: Boolean = false,
 ) {
     fun toPrayerAdjustments(): PrayerAdjustments = PrayerAdjustments(
         imsak = ihtiyatMinutes,

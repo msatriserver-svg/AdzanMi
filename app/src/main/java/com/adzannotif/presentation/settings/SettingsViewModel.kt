@@ -15,6 +15,7 @@ import com.adzannotif.domain.model.LocationInfo
 import com.adzannotif.domain.model.StopAdhanButton
 import com.adzannotif.domain.model.StopAdhanPress
 import com.adzannotif.domain.model.ThemeMode
+import com.adzannotif.domain.model.WidgetFontSize
 import com.adzannotif.domain.model.UserSettings
 import com.adzannotif.domain.repository.LocationRepository
 import com.adzannotif.domain.repository.SettingsRepository
@@ -69,6 +70,8 @@ sealed interface SettingsUiAction {
     data class SetMadhab(val madhab: Madhab) : SettingsUiAction
     data class SetHighLatitudeRule(val rule: HighLatitudeRule) : SettingsUiAction
     data class SetThemeMode(val themeMode: ThemeMode) : SettingsUiAction
+    data class SetWidgetFontSize(val fontSize: WidgetFontSize) : SettingsUiAction
+    data class SetWidgetBoldText(val bold: Boolean) : SettingsUiAction
     data class SetPrayerAdjustment(val prayer: Prayer, val minutes: Int) : SettingsUiAction
     data class SetPrayerEnabled(val prayer: Prayer, val enabled: Boolean) : SettingsUiAction
     data class SetSoundType(val prayer: Prayer, val soundType: AdhanSoundType) : SettingsUiAction
@@ -214,6 +217,18 @@ class SettingsViewModel @Inject constructor(
                     refreshAlarms()
                     PrayerTimesWidgetReceiver.updateAll(context)
                     AstronomyWidgetUpdater.updateAll(context)
+                }
+            }
+            is SettingsUiAction.SetWidgetFontSize -> {
+                launchSettingsAction {
+                    settingsRepository.updateUserSettings { it.copy(widgetFontSize = action.fontSize) }
+                    PrayerTimesWidgetReceiver.updateAll(context)
+                }
+            }
+            is SettingsUiAction.SetWidgetBoldText -> {
+                launchSettingsAction {
+                    settingsRepository.updateUserSettings { it.copy(widgetBoldText = action.bold) }
+                    PrayerTimesWidgetReceiver.updateAll(context)
                 }
             }
             is SettingsUiAction.SetThemeMode -> {

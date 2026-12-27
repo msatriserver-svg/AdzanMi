@@ -3,8 +3,6 @@ package com.adzannotif.presentation.widget
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -84,14 +82,9 @@ internal interface PrayerWidgetEntryPoint {
 }
 
 class PrayerTimesWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(
-        setOf(
-            DpSize(110.dp, 110.dp),
-            DpSize(200.dp, 110.dp),
-            DpSize(180.dp, 150.dp),
-            DpSize(250.dp, 220.dp),
-        ),
-    )
+    // Exact: the layout is chosen from the real size, so widening or
+    // shrinking the widget never leaves rows clipped or a half-empty card.
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val entryPoint = EntryPointAccessors.fromApplication(

@@ -85,6 +85,44 @@ class PrayerWidgetSnapshotLogicTest {
         assertEquals(PrayerWidgetTimetableEntry.MAGHRIB, snapshot.timetableItems[6].entry)
     }
 
+    @Test
+    fun timetableHighlightsOnlyThePrayerInProgress() {
+        val today = record(
+            date = LocalDate(2026, 8, 17),
+            fajr = "2026-08-16T21:00:00Z",
+            sunrise = "2026-08-16T22:20:00Z",
+            dhuhr = "2026-08-17T05:00:00Z",
+            asr = "2026-08-17T08:20:00Z",
+            maghrib = "2026-08-17T11:20:00Z",
+            isha = "2026-08-17T12:45:00Z",
+        )
+
+        val isha = PrayerWidgetSnapshotLogic.create(
+            location = location,
+            todayRecord = today,
+            tomorrowRecord = null,
+            hijriDate = null,
+            now = Instant.parse("2026-08-17T13:00:00Z"),
+        )
+        assertEquals(
+            PrayerWidgetTimetableEntry.ISHA,
+            isha.timetableItems.single { it.isCurrent }.entry,
+        )
+
+        val dhuha = PrayerWidgetSnapshotLogic.create(
+            location = location,
+            todayRecord = today,
+            tomorrowRecord = null,
+            hijriDate = null,
+            dhuhaTimeEpochMillis = Instant.parse("2026-08-16T22:20:00Z").toEpochMilliseconds(),
+            now = Instant.parse("2026-08-16T23:00:00Z"),
+        )
+        assertEquals(
+            PrayerWidgetTimetableEntry.DHUHA,
+            dhuha.timetableItems.single { it.isCurrent }.entry,
+        )
+    }
+
     private fun record(
         date: LocalDate,
         fajr: String,

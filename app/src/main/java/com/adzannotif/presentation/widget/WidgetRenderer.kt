@@ -3,6 +3,7 @@ package com.adzannotif.presentation.widget
 import android.content.Context
 import android.content.res.Configuration
 import android.os.SystemClock
+import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -54,16 +55,61 @@ internal object WidgetRenderer {
     private val secondaryText = dayNight(Color(0xFF4A5568), Color(0xFFA0AEC0))
     private val highlightText = dayNight(Color(0xFF0D3B66), Color(0xFF63B3ED))
     private val passedCheckColor = dayNight(Color(0xFF0D3B66), Color(0xFF63B3ED))
+    private val currentRowBg = dayNight(Color(0xFFD6E9FA), Color(0xFF1E4A73))
+    private val currentText = dayNight(Color(0xFF0A2540), Color(0xFFFFFFFF))
 
     private fun dayNight(day: Color, night: Color): ColorProvider = DayNightColorProvider(day, night)
+
+    /** Text size and weight chosen in Settings, plus the device font scale. */
+    internal class Typo(snapshot: PrayerWidgetSnapshot, fontScale: Float) {
+        val scale = snapshot.fontSize.scale
+        val bold = snapshot.boldText
+        val weight = if (bold) FontWeight.Bold else FontWeight.Normal
+        private val dpPerSp = scale * fontScale
+
+        fun sp(base: Float) = (base * scale).sp
+
+        /** Rough on-screen height in dp of one line of text of [base] sp. */
+        fun lineDp(base: Float): Float = base * dpPerSp * LINE_HEIGHT
+    }
+
+    internal enum class Layout { LIST, TWO_COLUMNS, WINDOW, COMPACT }
+
+    private const val LINE_HEIGHT = 1.4f
+    private const val ROW_TEXT_SP = 12f
+    private const val ROW_PADDING_DP = 6f
+    private const val HEADER_TEXT_SP = 13f
+    private const val HEADER_PADDING_DP = 20f
+    private const val FOOTER_TEXT_SP = 11f
+    private const val FOOTER_PADDING_DP = 9f
+    private const val TWO_COLUMN_MIN_WIDTH_DP = 230f
+    private const val MIN_WINDOW_ROWS = 3
+
+    private fun rowDp(t: Typo) = t.lineDp(ROW_TEXT_SP) + ROW_PADDING_DP
+    private fun headerDp(t: Typo) = t.lineDp(HEADER_TEXT_SP) + HEADER_PADDING_DP
+    private fun footerDp(t: Typo) = t.lineDp(FOOTER_TEXT_SP) + FOOTER_PADDING_DP
+
+    /**
+     * Picks the richest layout that fits the real widget size without the
+     * launcher clipping rows: one list, two columns of four, a window of rows
+     * around the current prayer, or the compact countdown.
+     */
+    internal fun chooseLayout(width: Float, height: Float, rows: Int, t: Typo): Layout {
+        val body = height - headerDp(t) - 4f
+        val withFooter = body - footerDp(t)
+        return when {
+            withFooter >= rows * rowDp(t) -> Layout.LIST
+            width >= TWO_COLUMN_MIN_WIDTH_DP && body >= ((rows + 1) / 2) * rowDp(t) -> Layout.TWO_COLUMNS
+            body >= MIN_WINDOW_ROWS * rowDp(t) -> Layout.WINDOW
+            else -> Layout.COMPACT
+        }
+    }
 
     @Composable
     fun Content(snapshot: PrayerWidgetSnapshot) {
         val size = LocalSize.current
         val context = LocalContext.current
-        val isNight = (context.resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val surfaceColor = if (isNight) Color(0xFF161E26) else Color.White
+        val typo = Typo(snapshot, context.resources.configuration.fontScale)
         val description = if (snapshot.availability == PrayerWidgetAvailability.AVAILABLE) {
             context.getString(
                 R.string.widget_content_description,
@@ -87,13 +133,42 @@ internal object WidgetRenderer {
             contentAlignment = Alignment.Center,
         ) {
             if (snapshot.availability == PrayerWidgetAvailability.AVAILABLE) {
-                // The timetable needs vertical room for all eight real entries.
-                // A wide-but-short launcher slot (for example 4x2) must stay
-                // compact instead of rendering rows that the host will clip.
-                if (size.height >= 140.dp) {
-                    Timetable3x4Content(snapshot)
-                } else {
-                    CompactContent(snapshot)
+                val items = snapshot.timetableItems
+                when (chooseLayout(size.width.value, size.height.value, items.size, typo)) {
+                    Layout.LIST -> TimetableContent(snapshot, typo, showFooter = true) {
+                        TimetableColumn(items, snapshot.timeZoneId, typo, GlanceModifier.fillMaxWidth())
+                    }
+                    Layout.TWO_COLUMNS -> {
+                        val body = size.height.value - headerDp(typo) - 4f
+                        val half = (items.size + 1) / 2
+                        val footer = body - footerDp(typo) >= half * rowDp(typo)
+                        TimetableContent(snapshot, typo, showFooter = footer) {
+                            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                                TimetableColumn(items.take(half), snapshot.timeZoneId, typo, GlanceModifier.defaultWeight())
+                                Spacer(modifier = GlanceModifier.width(12.dp))
+                                TimetableColumn(items.drop(half), snapshot.timeZoneId, typo, GlanceModifier.defaultWeight())
+                            }
+                        }
+                    }
+                    Layout.WINDOW -> {
+                        val body = size.height.value - headerDp(typo) - 4f
+                        val footer = body - footerDp(typo) >= MIN_WINDOW_ROWS * rowDp(typo)
+                        val available = if (footer) body - footerDp(typo) else body
+                        val count = (available / rowDp(typo)).toInt().coerceIn(1, items.size)
+                        val anchor = items.indexOfFirst { it.isCurrent }
+                            .takeIf { it >= 0 }
+                            ?: items.indexOfFirst { it.isNext }.coerceAtLeast(0)
+                        val first = (anchor - 1).coerceIn(0, items.size - count)
+                        TimetableContent(snapshot, typo, showFooter = footer) {
+                            TimetableColumn(
+                                items.subList(first, first + count),
+                                snapshot.timeZoneId,
+                                typo,
+                                GlanceModifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    Layout.COMPACT -> CompactContent(snapshot, typo)
                 }
             } else {
                 UnavailableContent()
@@ -102,27 +177,29 @@ internal object WidgetRenderer {
     }
 
     @Composable
-    private fun Timetable3x4Content(snapshot: PrayerWidgetSnapshot) {
+    private fun TimetableContent(
+        snapshot: PrayerWidgetSnapshot,
+        typo: Typo,
+        showFooter: Boolean,
+        body: @Composable () -> Unit,
+    ) {
         val context = LocalContext.current
         val nextName = prayerLabel(context, snapshot.nextPrayer)
 
         Column(modifier = GlanceModifier.fillMaxSize()) {
-            // 1. Navy Header Bar
             Row(
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .background(navyHeader)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.Vertical.CenterVertically,
             ) {
-                val headerTitle = formatNextPrayer(context, nextName, snapshot.nextTargetEpochMillis)
-
                 Text(
-                    text = headerTitle,
+                    text = formatNextPrayer(context, nextName, snapshot.nextTargetEpochMillis),
                     modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(
                         color = ColorProvider(Color.White),
-                        fontSize = 13.sp,
+                        fontSize = typo.sp(HEADER_TEXT_SP),
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                     ),
@@ -143,82 +220,104 @@ internal object WidgetRenderer {
                 )
             }
 
-            // 2. Timetable Prayer Rows (All 8 Prayers)
             Column(
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .defaultWeight()
-                    .padding(horizontal = 14.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.Vertical.Top,
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.Vertical.CenterVertically,
             ) {
-                snapshot.timetableItems.forEach { item ->
-                    TimetableRow(item, snapshot.timeZoneId)
-                }
+                body()
             }
 
-            // Divider Line
-            Box(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(timetableBorder)
-            ) {}
+            if (showFooter) {
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(timetableBorder)
+                ) {}
 
-            // 3. Hijri Date Footer
-            val hijriText = snapshot.hijriDate?.let { "${String.format(Locale.ROOT, "%02d", it.day)} ${it.monthName} ${it.year} H" }
-                ?: context.getString(R.string.hijri_unavailable)
-            
-            Box(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .background(timetableBg)
-                    .padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = hijriText,
-                    style = TextStyle(
-                        color = secondaryText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                    ),
-                    maxLines = 1,
-                )
+                val hijriText = snapshot.hijriDate?.let { "${String.format(Locale.ROOT, "%02d", it.day)} ${it.monthName} ${it.year} H" }
+                    ?: context.getString(R.string.hijri_unavailable)
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = hijriText,
+                        style = TextStyle(
+                            color = secondaryText,
+                            fontSize = typo.sp(FOOTER_TEXT_SP),
+                            fontWeight = if (typo.bold) FontWeight.Bold else FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                        ),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 
     @Composable
-    private fun TimetableRow(item: PrayerTimetableItem, timeZoneId: String?) {
+    private fun TimetableColumn(
+        items: List<PrayerTimetableItem>,
+        timeZoneId: String?,
+        typo: Typo,
+        modifier: GlanceModifier,
+    ) {
+        Column(modifier = modifier) {
+            items.forEach { item -> TimetableRow(item, timeZoneId, typo) }
+        }
+    }
+
+    @Composable
+    private fun TimetableRow(item: PrayerTimetableItem, timeZoneId: String?, typo: Typo) {
         val context = LocalContext.current
-        val checkIcon = if (item.isPassed) "✓" else "○"
+        val checkIcon = when {
+            item.isCurrent -> "●"
+            item.isPassed -> "✓"
+            else -> "○"
+        }
         val highlighted = item.isCurrent || item.isNext
-        val rowColor = if (highlighted) highlightText else primaryText
-        val fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Normal
-        val iconColor = if (item.isPassed) passedCheckColor else if (highlighted) highlightText else secondaryText
+        val rowColor = when {
+            item.isCurrent -> currentText
+            item.isNext -> highlightText
+            else -> primaryText
+        }
+        val fontWeight = if (highlighted) FontWeight.Bold else typo.weight
+        val iconColor = when {
+            item.isCurrent -> currentText
+            item.isPassed -> passedCheckColor
+            highlighted -> highlightText
+            else -> secondaryText
+        }
+        val rowModifier = GlanceModifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .let { if (item.isCurrent) it.background(currentRowBg).cornerRadius(8.dp) else it }
 
         Row(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .padding(vertical = 1.dp),
+            modifier = rowModifier,
             verticalAlignment = Alignment.Vertical.CenterVertically,
         ) {
             Text(
                 text = checkIcon,
                 style = TextStyle(
                     color = iconColor,
-                    fontSize = 13.sp,
+                    fontSize = typo.sp(ROW_TEXT_SP),
                     fontWeight = FontWeight.Bold,
                 ),
             )
-            Spacer(modifier = GlanceModifier.width(10.dp))
+            Spacer(modifier = GlanceModifier.width(6.dp))
             Text(
                 text = timetableEntryLabel(context, item.entry),
                 modifier = GlanceModifier.defaultWeight(),
                 style = TextStyle(
                     color = rowColor,
-                    fontSize = 12.sp,
+                    fontSize = typo.sp(ROW_TEXT_SP),
                     fontWeight = fontWeight,
                 ),
                 maxLines = 1,
@@ -227,9 +326,10 @@ internal object WidgetRenderer {
                 text = formatTarget(context, item.timeEpochMillis, timeZoneId),
                 style = TextStyle(
                     color = rowColor,
-                    fontSize = 12.sp,
+                    fontSize = typo.sp(ROW_TEXT_SP),
                     fontWeight = fontWeight,
                 ),
+                maxLines = 1,
             )
         }
     }
@@ -246,7 +346,7 @@ internal object WidgetRenderer {
     }
 
     @Composable
-    private fun CompactContent(snapshot: PrayerWidgetSnapshot) {
+    private fun CompactContent(snapshot: PrayerWidgetSnapshot, typo: Typo) {
         val context = LocalContext.current
         Column(
             modifier = GlanceModifier
@@ -257,21 +357,41 @@ internal object WidgetRenderer {
         ) {
             Text(
                 text = snapshot.locationName.orEmpty(),
-                style = TextStyle(color = secondaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(
+                    color = secondaryText,
+                    fontSize = typo.sp(11f),
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                ),
                 maxLines = 1,
             )
             Spacer(modifier = GlanceModifier.height(2.dp))
             Text(
                 text = prayerLabel(context, snapshot.nextPrayer),
-                style = TextStyle(color = highlightText, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(
+                    color = highlightText,
+                    fontSize = typo.sp(16f),
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                ),
                 maxLines = 1,
             )
             Text(
                 text = formatTarget(context, snapshot.nextTargetEpochMillis, snapshot.timeZoneId),
-                style = TextStyle(color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(
+                    color = primaryText,
+                    fontSize = typo.sp(13f),
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                ),
             )
             Spacer(modifier = GlanceModifier.height(4.dp))
-            Countdown(snapshot.nextTargetEpochMillis)
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
+            ) {
+                Countdown(snapshot.nextTargetEpochMillis, typo)
+            }
         }
     }
 
@@ -297,7 +417,7 @@ internal object WidgetRenderer {
     }
 
     @Composable
-    private fun Countdown(targetEpochMillis: Long?) {
+    private fun Countdown(targetEpochMillis: Long?, typo: Typo) {
         if (targetEpochMillis == null) return
         val remainingMillis = targetEpochMillis - System.currentTimeMillis()
         if (remainingMillis <= 0) return
@@ -310,6 +430,9 @@ internal object WidgetRenderer {
                 "%s",
                 true,
             )
+            // Count down to the next prayer instead of showing "-8:52:01".
+            setChronometerCountDown(R.id.chronometer, true)
+            setTextViewTextSize(R.id.chronometer, TypedValue.COMPLEX_UNIT_SP, 20f * typo.scale)
             setTextColor(R.id.chronometer, countdownTextColor(context))
             setContentDescription(R.id.chronometer, context.getString(R.string.widget_countdown_description))
         }

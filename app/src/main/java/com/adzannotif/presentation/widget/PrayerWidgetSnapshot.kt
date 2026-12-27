@@ -8,6 +8,7 @@ import com.adzannotif.core.prayer.Prayer
 import com.adzannotif.core.prayer.PrayerTimesUnavailableException
 import com.adzannotif.domain.model.LocationInfo
 import com.adzannotif.domain.model.PrayerTimeRecord
+import com.adzannotif.domain.model.WidgetFontSize
 import com.adzannotif.domain.repository.LocationRepository
 import com.adzannotif.domain.repository.PrayerTimesRepository
 import com.adzannotif.domain.repository.SettingsRepository
@@ -60,6 +61,8 @@ internal data class PrayerWidgetSnapshot(
     val nextTargetEpochMillis: Long? = null,
     val prayerTimes: List<PrayerWidgetTime> = emptyList(),
     val timetableItems: List<PrayerTimetableItem> = emptyList(),
+    val fontSize: WidgetFontSize = WidgetFontSize.MEDIUM,
+    val boldText: Boolean = false,
 ) {
     companion object {
         fun unavailable(): PrayerWidgetSnapshot = PrayerWidgetSnapshot(
@@ -100,6 +103,9 @@ internal object PrayerWidgetSnapshotLoader {
                 hijriDate = hijriDate,
                 dhuhaTimeEpochMillis = todayRecord.dhuha.toEpochMilliseconds(),
                 now = now,
+            ).copy(
+                fontSize = settings.widgetFontSize,
+                boldText = settings.widgetBoldText,
             )
         } catch (_: PrayerTimesUnavailableException) {
             PrayerWidgetSnapshot.unavailable()
@@ -205,7 +211,13 @@ internal object PrayerWidgetSnapshotLogic {
 
         val nextTargetMillis = nextPair?.second?.toEpochMilliseconds()
         val timetable = fullSchedule.map { (entry, timeMillis) ->
-            val isCurrent = entry.prayer != null && entry.prayer == currentPrayer
+            // Dhuha has no Prayer of its own in the table, but it is the
+            // current period between Dhuha and Dhuhr.
+            val isCurrent = if (entry == PrayerWidgetTimetableEntry.DHUHA) {
+                currentPrayer == Prayer.DHUHA
+            } else {
+                entry.prayer != null && entry.prayer == currentPrayer
+            }
             val isNext = entry.prayer != null &&
                 entry.prayer == nextPrayer &&
                 timeMillis != null &&

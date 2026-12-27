@@ -402,4 +402,11 @@
     <string name="settings_about_modified_by">Modified by</string>
     <string name="settings_about_original_creator">Original creator</string>
     <string name="settings_about_license">AdzanMi is a modified version of AdzanPlus, released under the MIT License.</string>
+    <string name="settings_widget_font_size">Widget text size</string>
+    <string name="settings_widget_font_small">Small</string>
+    <string name="settings_widget_font_medium">Medium</string>
+    <string name="settings_widget_font_large">Large</string>
+    <string name="settings_widget_font_extra_large">Extra large</string>
+    <string name="settings_widget_bold_label">Bold text</string>
+    <string name="settings_widget_bold_description">Show every time in the widget in bold. The prayer in progress is always highlighted.</string>
 </resources>

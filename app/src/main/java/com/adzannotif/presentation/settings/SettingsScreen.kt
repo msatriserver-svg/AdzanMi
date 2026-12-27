@@ -98,6 +98,7 @@ import com.adzannotif.domain.model.LocationInfo
 import com.adzannotif.domain.model.StopAdhanButton
 import com.adzannotif.domain.model.StopAdhanPress
 import com.adzannotif.domain.model.ThemeMode
+import com.adzannotif.domain.model.WidgetFontSize
 import com.adzannotif.presentation.common.WindowWidthSizeClass
 import java.util.TimeZone
 
@@ -312,6 +313,13 @@ private fun stopPressLabelRes(press: StopAdhanPress): Int = when (press) {
     StopAdhanPress.DOUBLE -> R.string.settings_stop_press_double
     StopAdhanPress.TRIPLE -> R.string.settings_stop_press_triple
     StopAdhanPress.HOLD -> R.string.settings_stop_press_hold
+}
+
+private fun widgetFontSizeLabelRes(size: WidgetFontSize): Int = when (size) {
+    WidgetFontSize.SMALL -> R.string.settings_widget_font_small
+    WidgetFontSize.MEDIUM -> R.string.settings_widget_font_medium
+    WidgetFontSize.LARGE -> R.string.settings_widget_font_large
+    WidgetFontSize.EXTRA_LARGE -> R.string.settings_widget_font_extra_large
 }
 
 private fun stopButtonHintRes(button: StopAdhanButton): Int = when (button) {
@@ -1521,6 +1529,22 @@ fun SettingsScreen(
                         ) {
                             Text(stringResource(R.string.settings_install_astronomy_widget))
                         }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        SettingsDropdown(
+                            label = stringResource(R.string.settings_widget_font_size),
+                            selected = state.userSettings.widgetFontSize,
+                            options = WidgetFontSize.entries,
+                            labelRes = ::widgetFontSizeLabelRes,
+                            onSelected = { viewModel.onAction(SettingsUiAction.SetWidgetFontSize(it)) },
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        SettingsSwitchRow(
+                            label = stringResource(R.string.settings_widget_bold_label),
+                            description = stringResource(R.string.settings_widget_bold_description),
+                            checked = state.userSettings.widgetBoldText,
+                            onCheckedChange = { viewModel.onAction(SettingsUiAction.SetWidgetBoldText(it)) },
+                        )
 
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(

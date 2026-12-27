@@ -401,4 +401,11 @@
     <string name="settings_about_modified_by">Dimodifikasi oleh (Modified by)</string>
     <string name="settings_about_original_creator">Pembuat asli (Original creator)</string>
     <string name="settings_about_license">AdzanMi adalah modifikasi dari AdzanPlus, dirilis dengan lisensi MIT.</string>
+    <string name="settings_widget_font_size">Ukuran huruf widget</string>
+    <string name="settings_widget_font_small">Kecil</string>
+    <string name="settings_widget_font_medium">Sedang</string>
+    <string name="settings_widget_font_large">Besar</string>
+    <string name="settings_widget_font_extra_large">Sangat besar</string>
+    <string name="settings_widget_bold_label">Huruf tebal</string>
+    <string name="settings_widget_bold_description">Semua jadwal di widget ditulis tebal. Sholat yang sedang berlangsung selalu disorot.</string>
 </resources>
